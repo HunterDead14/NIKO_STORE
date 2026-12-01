@@ -13,6 +13,7 @@ public class Product
 
     public ICollection<ProductCategory> Categories { get; private set; } = [];
     public ICollection<ProductImage> Images { get; private set; } = [];
+    public ICollection<ProductReview> Reviews { get; private set; } = [];
 
     private Product(ProductId id, string title, string description, DateTime createdAt)
     {

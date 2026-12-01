@@ -54,5 +54,9 @@ public static class ConfigurePersistenceServices
         services.AddScoped<ProductImageRepository>();
         services.AddScoped<IProductImageRepository>(provider => provider.GetRequiredService<ProductImageRepository>());
         services.AddScoped<IProductImageQueries>(provider => provider.GetRequiredService<ProductImageRepository>());
+
+        services.AddScoped<ProductReviewRepository>();
+        services.AddScoped<IProductReviewRepository>(provider => provider.GetRequiredService<ProductReviewRepository>());
+        services.AddScoped<IProductReviewQueries>(provider => provider.GetRequiredService<ProductReviewRepository>());
     }
 }

@@ -16,6 +16,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Category> Categories { get; init; } = null!;
     public DbSet<ProductCategory> ProductCategories { get; init; } = null!;
     public DbSet<ProductImage> ProductImages { get; init; } = null!;
+    public DbSet<ProductReview> ProductReviews { get; init; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
