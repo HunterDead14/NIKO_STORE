@@ -15,7 +15,6 @@ namespace Infrastructure.Persistence.Migrations
     [Migration("20261201144832_AddProductReviews")]
     partial class AddProductReviews
     {
-        /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

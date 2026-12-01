@@ -15,7 +15,6 @@ namespace Infrastructure.Persistence.Migrations
     [Migration("20261106182206_InitialSchema")]
     partial class InitialSchema
     {
-        /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
