@@ -28,6 +28,7 @@ public class ProductRepository(ApplicationDbContext context) : IProductRepositor
             .Include(product => product.Categories)
                 .ThenInclude(link => link.Category)
             .Include(product => product.Images)
+            .Include(product => product.Reviews)
             .AsSplitQuery()
             .SingleOrDefaultAsync(product => product.Id == id, ct);
 

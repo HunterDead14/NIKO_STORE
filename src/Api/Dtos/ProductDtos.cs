@@ -45,7 +45,9 @@ public sealed record ProductDetailsDto(
     DateTime? UpdatedAt,
     ProductSpecsDto Specs,
     IReadOnlyList<CategoryDto> Categories,
-    IReadOnlyList<ProductImageDto> Images)
+    IReadOnlyList<ProductImageDto> Images,
+    int ReviewsCount,
+    double? AverageRating)
 {
     public static ProductDetailsDto FromDomainModel(Product product)
         => new(
@@ -60,7 +62,11 @@ public sealed record ProductDetailsDto(
                 .OrderBy(image => image.SortOrder)
                 .ThenBy(image => image.CreatedAt)
                 .Select(ProductImageDto.FromDomainModel)
-                .ToList());
+                .ToList(),
+            product.Reviews.Count,
+            product.Reviews.Count == 0
+                ? null
+                : Math.Round(product.Reviews.Average(review => review.Rating), 1));
 }
 
 public sealed record CreateProductDto(
