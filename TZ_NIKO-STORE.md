@@ -20,8 +20,6 @@
 
 > Документ одночасно є й специфікацією, і робочим планом: розділи 1–12 описують «що будуємо», розділи 13–14 — «як і в якому порядку».
 
-> **Про назви.** Продукт зветься **N!KO Store**. У репозиторії лишилися спадкові назви — папка `GuitarHub`, README з `NIKO_STORE`. Перейменування в цей етап не входить; у документації, конфігурації та новому коді вживаємо «N!KO Store».
-
 ---
 
 ## 2. Межі роботи
@@ -353,7 +351,8 @@ Content-Type: application/json
 - Унікальність перевіряється в command handler і повертається як `AlreadyExists` → `409`.
 - Усі помилки валідації повертаються як `400` з тілом `ValidationProblemDetails`:
   - валідація DTO/команди — FluentValidation у MediatR-пайплайні;
-  - перевірки файлу зображення (порожній, завеликий, тип не з білого списку) — `ProductImageInvalidFileException` з полем `File`.
+  - перевірки файлу зображення (порожній, завеликий, тип не з білого списку) — `ProductImageInvalidFileException` з полем `File`;
+  - порожній id у маршруті (зокрема в `GET`, де команди немає) — `EmptyRouteIdFilter` з назвою параметра маршруту як ключем.
 - Фільтр не є командою запису: невалідні типи в тілі запиту відхиляються стандартною модельною валідацією `400`.
 - Валідація **ніколи** не дає `500`.
 - **Рекомендовано** (не обов'язково за вимогами): додатковий унікальний індекс у БД на `title`/`name` та обробка помилки PostgreSQL `23505`, щоб захиститись від гонки.
@@ -604,6 +603,7 @@ public interface ITransactionScope : IAsyncDisposable
 - `201 Created` із заголовком `Location` і тілом створеного DTO.
 - Налаштування прив'язані до strongly-typed settings-класу (`ConnectionStrings`, `Storage:RootPath`, `PublicBaseUrl`); контролери й CORS реєструються в `Api/Modules/SetupModule.cs`.
 - `ValidationExceptionFilter` у `Api/Modules/Errors/` перетворює `ValidationException` на `ValidationProblemDetails` зі статусом 400 і підключається до контролерів через `options.Filters.Add<ValidationExceptionFilter>()`.
+- `EmptyRouteIdFilter` там же відхиляє `Guid.Empty` у параметрах маршруту ще до виклику дії: `400` з `ValidationProblemDetails`.
 - `public partial class Program { }` для тестового проєкту.
 
 ---
@@ -617,7 +617,7 @@ public interface ITransactionScope : IAsyncDisposable
 - Тестова автентифікація: `TestAuthHandler` з роллю `admin` і схемою `TestScheme`.
 - Дані — з фабрик у `Tests.Data` (`CategoriesTestData`, `ProductsTestData`, `ProductImagesTestData`, `ProductReviewsTestData`); тестові класи сідають їх у `InitializeAsync` і прибирають у `DisposeAsync`.
 - `dotnet test` проходить на чистій машині лише з .NET SDK і Docker, без локальної БД.
-- Зараз у наборі **77 тестових випадків**: CRUD, фільтрація, зображення, відгуки, контракт помилок.
+- Зараз у наборі **83 тестові випадки**: CRUD, фільтрація, зображення, відгуки, контракт помилок.
 
 ### Обов'язкові сценарії
 
@@ -680,7 +680,7 @@ public interface ITransactionScope : IAsyncDisposable
 | 2 | `README.md` | ✅ Виконано | Мапінг ролей, запуск API (Docker + `dotnet run`), запуск тестів, структура, зафіксовані версії |
 | 3 | Закомічені міграції EF Core | ✅ Виконано | `InitialSchema` і `AddProductReviews` у `src/Infrastructure/Persistence/Migrations/` |
 | 4 | Без реальних секретів | ✅ Виконано | Лише локальні дефолти: `postgres` / `6767`, порт 5467 |
-| 5 | Ендпоінти й тестові сценарії | ✅ Виконано | 19 ендпоінтів; 77 тестових випадків, `dotnet test` зелений |
+| 5 | Ендпоінти й тестові сценарії | ✅ Виконано | 19 ендпоінтів; 83 тестові випадки, `dotnet test` зелений |
 | 6a | `docker-compose` API + PostgreSQL | ✅ Виконано | `docker compose up -d --build` → API на 5050, PostgreSQL на 5467 |
 | 6b | CI на `dotnet test` | ✅ Виконано | GitHub Actions: build, тести, `.trx`, перевірка pending model changes |
 
@@ -736,7 +736,7 @@ public interface ITransactionScope : IAsyncDisposable
 - [x] Домен `ProductReview` і `ProductReviewId`, EF-конфігурація з check-обмеженням рейтингу й унікальним індексом `(product_id, author_name)`, міграція `AddProductReviews`.
 - [x] Команди `CreateProductReview`, `UpdateProductReview`, `DeleteProductReview` з валідаторами; ієрархія `ProductReviewException`.
 - [x] Ендпоінти `/products/{id}/reviews`; `reviewsCount` і `averageRating` у деталях товару.
-- [x] Тести відгуків. _(19 тестових випадків у `ProductReviewsControllerTests`; разом 77)_
+- [x] Тести відгуків. _(19 тестових випадків у `ProductReviewsControllerTests`; разом із перевіркою порожніх id — 83)_
 
 > Розподіл — пропозиція; його можна міняти між етапами. Незмінним лишається взаємний code review.
 
@@ -749,7 +749,7 @@ public interface ITransactionScope : IAsyncDisposable
 - **Application.** Команди й handler'и для категорій, товарів, зображень і відгуків; FluentValidation + `ValidationBehaviour`; помилки як `Either<...>`; `IUnitOfWork` / `ITransactionScope` для транзакційного `PUT /products`; `IFileStorage`; `INotificationService`.
 - **Api.** 19 ендпоінтів (4 категорії, 6 товарів разом із фільтрацією, 4 зображення, 5 відгуків), DTO, `ValidationExceptionFilter`, мапінг помилок у `ProblemDetails`, Swagger UI лише в Development, CORS, strongly-typed налаштування з `ValidateOnStart()`.
 - **Зображення.** Перевірка типу за magic bytes (JPEG / PNG / WebP), ліміт 5 МБ, санітизація `OriginalName`, відносний `imageUrl`, `Cache-Control: immutable` та `ETag`, компенсація при помилці запису файлу, best-effort прибирання теки при видаленні товару.
-- **Тести.** 77 тестових випадків: 21 обов'язковий сценарій розд. 11, CRUD-розширення, 16 тестів фільтрації, зображення, 19 тестів відгуків і контракт помилок. `IntegrationTestWebFactory` + PostgreSQL у Testcontainers, `appsettings.Test.json`, тестова автентифікація, тимчасова тека для файлів, in-memory `INotificationService`.
+- **Тести.** 83 тестові випадки: 21 обов'язковий сценарій розд. 11, CRUD-розширення, 16 тестів фільтрації, зображення, 19 тестів відгуків і контракт помилок (зокрема 6 випадків порожнього id у маршруті). `IntegrationTestWebFactory` + PostgreSQL у Testcontainers, `appsettings.Test.json`, тестова автентифікація, тимчасова тека для файлів, in-memory `INotificationService`.
 - **Інфраструктура.** `docker-compose.yml` з API + PostgreSQL, `Dockerfile`, healthcheck, volume для БД і сховища; README із запуском і тестами.
 
 **Залишилося:**
@@ -809,7 +809,9 @@ public interface ITransactionScope : IAsyncDisposable
 - П'ять ендпоінтів `/products/{id}/reviews` (#15–#19); `PUT` — з id відгуку в тілі, як в інших `PUT`.
 - `ProductDetailsDto` доповнено полями `reviewsCount` і `averageRating`.
 - Ієрархія помилок `ProductReviewException`, правила валідації, міграція `AddProductReviews`.
-- Зафіксовано 19 ендпоінтів і 77 тестових випадків.
+- `EmptyRouteIdFilter`: порожній id у будь-якому маршруті, зокрема в `GET`, дає `400` з `ValidationProblemDetails` замість `404`.
+- Зі згенерованих міграцій прибрано `/// <inheritdoc />`; застарілу примітку про папку `GuitarHub` видалено.
+- Зафіксовано 19 ендпоінтів і 83 тестові випадки.
 
 ### 3.5 — 28.11.2026
 
