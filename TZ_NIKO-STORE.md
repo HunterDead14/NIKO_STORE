@@ -1,6 +1,6 @@
 # Технічне завдання — N!KO Store REST API
 
-**Версія 3.6** · 01.12.2026 · Микола, Олександр
+**Версія 3.7** · 04.12.2026 · Микола, Олександр
 
 ---
 
@@ -32,10 +32,12 @@
 - Завантаження та зберігання зображень товару.
 - Читання каталогу: список товарів із категоріями та деталі товару.
 - Відгуки на товари з рейтингом 1–5 і середнім рейтингом у деталях товару.
+- Ціна товару, покупці (`User`) і замовлення (`Order` / `OrderItem`) без оплати.
 
 **Поза межами першого етапу:**
 
-- Автентифікація та авторизація, реальне застосування ролей Admin/Customer.
+- Автентифікація та авторизація (логін, JWT), реальне застосування ролей Admin/Customer; покупець у замовленні передається як `userId` у тілі запиту.
+- Оплата, доставка, складські залишки.
 - Модуль барахолки (оголошення від користувачів).
 - Форум (`Topic` / `Post`).
 - Адмін-панель.
@@ -56,8 +58,11 @@
 | Attachment (вкладення) | `ProductImage` — зображення | `product_images` | `/products/{id}/images` |
 | Attributes (атрибути) | `ProductSpecs` (value object) | колонка `specs` (jsonb) | — |
 | Розширення | `ProductReview` — відгук | `product_reviews` | `/products/{id}/reviews` |
+| Розширення | `User` — покупець | `users` | `/users` |
+| Розширення | `Order` — замовлення | `orders` | `/orders`, `/users/{id}/orders` |
+| Розширення | `OrderItem` — позиція замовлення | `order_items` | — |
 
-Отже, проєкт має **5 persisted-сутностей** (`Product`, `Category`, `ProductCategory`, `ProductImage`, `ProductReview`) і **1 owned value object** (`ProductSpecs`): мінімальний склад моделі плюс розширення `ProductReview`.
+Отже, проєкт має **8 persisted-сутностей** (`Product`, `Category`, `ProductCategory`, `ProductImage`, `ProductReview`, `User`, `Order`, `OrderItem`) і **1 owned value object** (`ProductSpecs`): мінімальний склад моделі плюс розширення.
 
 ---
 
@@ -65,7 +70,7 @@
 
 ### 4.1 Strongly-typed ids
 
-`ProductId`, `CategoryId`, `ProductImageId`, `ProductReviewId` — це `record`, що обгортає `Guid`, з фабричними методами `New()` та `Empty()`. Порожній id (`Guid.Empty`) вважається невалідним.
+`ProductId`, `CategoryId`, `ProductImageId`, `ProductReviewId`, `UserId`, `OrderId`, `OrderItemId` — це `record`, що обгортає `Guid`, з фабричними методами `New()` та `Empty()`. Порожній id (`Guid.Empty`) вважається невалідним.
 
 ### 4.2 Product (Main)
 
@@ -74,6 +79,7 @@
 | `Id` | `ProductId` | PK |
 | `Title` | `string` | обов'язкове, 3–255, унікальне |
 | `Description` | `string` | обов'язкове, 3–500 |
+| `Price` | `decimal` | обов'язкове, більше 0, до 1 000 000, два знаки після коми; `numeric(10,2)` |
 | `CreatedAt` | `DateTime` (UTC) | встановлюється при створенні |
 | `UpdatedAt` | `DateTime?` (UTC) | заповнюється в `UpdateDetails(...)` |
 | `Specs` | `ProductSpecs` | owned, jsonb |
@@ -143,6 +149,42 @@
 
 Автор відгуку не змінюється: `UpdateDetails` міняє лише `Rating` і `Comment`. Унікальність пари `(ProductId, AuthorName)` перевіряє handler (`409`), а від гонки захищає унікальний індекс у БД.
 
+### 4.9 User (розширення)
+
+| Поле | Тип | Обмеження |
+|---|---|---|
+| `Id` | `UserId` | PK |
+| `Email` | `string` | обов'язкове, до 255, унікальне; зберігається в нижньому регістрі |
+| `PasswordHash` | `string` | лише хеш (PBKDF2-SHA256, сіль); у відповіді API не потрапляє |
+| `DisplayName` | `string` | обов'язкове, 3–100 |
+| `Role` | `UserRole` | `Customer` / `Admin`, зберігається рядком; при реєстрації — `Customer` |
+| `CreatedAt` | `DateTime` (UTC) | встановлюється при створенні |
+
+### 4.10 Order (розширення)
+
+| Поле | Тип | Обмеження |
+|---|---|---|
+| `Id` | `OrderId` | PK |
+| `UserId` | `UserId` | FK → `users`, restrict |
+| `Status` | `OrderStatus` | `Created` / `Cancelled`, зберігається рядком |
+| `CreatedAt` | `DateTime` (UTC) | встановлюється при створенні |
+| `UpdatedAt` | `DateTime?` (UTC) | заповнюється в `Cancel()` |
+| `Items` | `ICollection<OrderItem>` | one-to-many, cascade |
+| `TotalPrice` | `decimal` | обчислюється з позицій, у БД не зберігається |
+
+### 4.11 OrderItem (розширення)
+
+| Поле | Тип | Обмеження |
+|---|---|---|
+| `Id` | `OrderItemId` | PK |
+| `OrderId` | `OrderId` | FK → `orders`, cascade |
+| `ProductId` | `ProductId?` | FK → `products`, set null |
+| `ProductTitle` | `string` | назва товару на момент покупки |
+| `UnitPrice` | `decimal` | ціна товару на момент покупки, `numeric(10,2)` |
+| `Quantity` | `int` | 1–100; у БД check-обмеження `ck_order_items_quantity` |
+
+Позиція зберігає знімок назви й ціни, тому зміна ціни чи видалення товару вже оформлене замовлення не змінює: після видалення товару `productId` позиції стає `null`.
+
 ---
 
 ## 5. API — ендпоінти
@@ -163,8 +205,8 @@
 | # | Метод і маршрут | Тип | Поведінка | Коди |
 |---|---|---|---|---|
 | 4 | `GET /products` | Основа | Список товарів разом із категоріями; сортування за `createdAt` desc, без пагінації | 200 |
-| 5 | `POST /products` | Основа | Створити товар зі списком `categoryIds` і необов'язковими `specs`; після успіху надіслати сповіщення через `INotificationService` | 201, 400, 404 (перелік відсутніх id категорій), 409 (назва зайнята) |
-| 6 | `PUT /products` | Основа | Повністю замінити `title`, `description`, `categoryIds` і `specs` товару з тіла запиту та пересинхронізувати категорії (додати нові, прибрати зняті). Уся операція — в одній транзакції | 200, 400, 404 (товар або категорію не знайдено), 409 (назва зайнята іншим товаром) |
+| 5 | `POST /products` | Основа | Створити товар із `price`, списком `categoryIds` і необов'язковими `specs`; після успіху надіслати сповіщення через `INotificationService` | 201, 400, 404 (перелік відсутніх id категорій), 409 (назва зайнята) |
+| 6 | `PUT /products` | Основа | Повністю замінити `title`, `description`, `price`, `categoryIds` і `specs` товару з тіла запиту та пересинхронізувати категорії (додати нові, прибрати зняті). Уся операція — в одній транзакції | 200, 400, 404 (товар або категорію не знайдено), 409 (назва зайнята іншим товаром) |
 | 7 | `DELETE /products/{id}` | Основа | Видалити товар; зв'язки, записи зображень і відгуки — каскадно в БД, далі best-effort прибирання теки зображень (розд. 7.5) | 204, 404 |
 | 8 | `GET /products/{id}` | Розширення | Деталі товару (категорії, specs, зображення, `reviewsCount`, `averageRating`) | 200, 404 |
 | 14 | `POST /products/filter` | Розширення | Фільтрація за `title`, `description`, `brand`, `model`, `color`, `condition`, `manufactureYearFrom/To`, `createdAtFrom/To`; усі параметри необов'язкові, комбінуються через «І» | 200 (порожній список, якщо збігів немає) |
@@ -196,6 +238,22 @@
 
 > Відгук, як і зображення, шукається за парою `{productId, reviewId}`: `reviewId` чужого товару дає `404`. `averageRating` у деталях товару округлюється до одного знака; без відгуків — `null`.
 
+### Покупці
+
+| # | Метод і маршрут | Тип | Поведінка | Коди |
+|---|---|---|---|---|
+| 20 | `POST /users` | Розширення | Зареєструвати покупця (`RegisterUserCommand`): email нормалізується, пароль хешується | 201, 400, 409 (email зайнятий) |
+| 21 | `GET /users/{id}` | Розширення | Покупець за id, без пароля | 200, 404 |
+
+### Замовлення
+
+| # | Метод і маршрут | Тип | Поведінка | Коди |
+|---|---|---|---|---|
+| 22 | `POST /orders` | Розширення | Оформити замовлення: `userId` і список `{productId, quantity}`; ціна й назва беруться з товару | 201, 400, 404 (покупця не знайдено або перелік відсутніх id товарів) |
+| 23 | `GET /orders/{id}` | Розширення | Замовлення з позиціями й `totalPrice` | 200, 404 |
+| 24 | `GET /users/{id}/orders` | Розширення | Замовлення покупця; сортування за `createdAt` desc | 200, 404 |
+| 25 | `POST /orders/{id}/cancel` | Розширення | Скасувати замовлення | 200, 404, 409 (уже скасоване) |
+
 ### Формат DTO
 
 Доменні сутності напряму не серіалізуються; назви полів — camelCase.
@@ -203,7 +261,7 @@
 | DTO | Поля |
 |---|---|
 | `CategoryDto` | `id`, `name`, `createdAt` |
-| `ProductListItemDto` | `id`, `title`, `description`, `createdAt`, `updatedAt`, `specs`, `categories` — без `images` |
+| `ProductListItemDto` | `id`, `title`, `description`, `price`, `createdAt`, `updatedAt`, `specs`, `categories` — без `images` |
 | `ProductDetailsDto` | те саме + `images`, `reviewsCount`, `averageRating` |
 | `ProductImageDto` | `id`, `originalName`, `contentType`, `sizeBytes`, `sortOrder`, `imageUrl` |
 | `ProductReviewDto` | `id`, `productId`, `authorName`, `rating`, `comment`, `createdAt`, `updatedAt` |
@@ -211,8 +269,13 @@
 | `UpdateProductReviewDto` | `id`, `rating`, `comment` |
 | `CreateCategoryDto` | `name` |
 | `UpdateCategoryDto` | `id`, `name` |
-| `CreateProductDto` | `title`, `description`, `categoryIds`, `specs?` |
-| `UpdateProductDto` | `id`, `title`, `description`, `categoryIds`, `specs?` |
+| `CreateProductDto` | `title`, `description`, `price`, `categoryIds`, `specs?` |
+| `UpdateProductDto` | `id`, `title`, `description`, `price`, `categoryIds`, `specs?` |
+| `UserDto` | `id`, `email`, `displayName`, `role`, `createdAt` — без `passwordHash` |
+| `CreateUserDto` | `email`, `password`, `displayName` |
+| `OrderDto` | `id`, `userId`, `status`, `totalPrice`, `createdAt`, `updatedAt`, `items` |
+| `OrderItemDto` | `id`, `productId?`, `productTitle`, `unitPrice`, `quantity`, `lineTotal` |
+| `CreateOrderDto` | `userId`, `items` (`CreateOrderItemDto`: `productId`, `quantity`) |
 | `ProductFilterDto` | `title?`, `description?`, `brand?`, `model?`, `color?`, `condition?`, `manufactureYearFrom?`, `manufactureYearTo?`, `createdAtFrom?`, `createdAtTo?` |
 
 `categories` у відповідях товару — це `CategoryDto` (id і назва), а не елементи link-таблиці.
@@ -237,6 +300,7 @@ Content-Type: application/json
 {
   "title": "Fender Stratocaster Player",
   "description": "Електрогітара, вудкорт-корпус, 22 лади.",
+  "price": 1299.99,
   "categoryIds": ["11111111-1111-1111-1111-111111111111"],
   "specs": {
     "brand": "Fender",
@@ -253,6 +317,7 @@ Content-Type: application/json
   "id": "22222222-2222-2222-2222-222222222222",
   "title": "Fender Stratocaster Player",
   "description": "Електрогітара, вудкорт-корпус, 22 лади.",
+  "price": 1299.99,
   "createdAt": "2026-10-16T10:00:00Z",
   "updatedAt": null,
   "specs": { "brand": "Fender", "model": "Stratocaster Player", "color": "Sunburst", "condition": "New", "manufactureYear": 2022 },
@@ -269,6 +334,7 @@ Content-Type: application/json
   "id": "22222222-2222-2222-2222-222222222222",
   "title": "Fender Stratocaster Player Plus",
   "description": "Електрогітара, вудкорт-корпус, 22 лади, оновлений опис.",
+  "price": 1399.00,
   "categoryIds": [
     "11111111-1111-1111-1111-111111111111",
     "55555555-5555-5555-5555-555555555555"
@@ -288,6 +354,7 @@ Content-Type: application/json
   "id": "22222222-2222-2222-2222-222222222222",
   "title": "Fender Stratocaster Player Plus",
   "description": "Електрогітара, вудкорт-корпус, 22 лади, оновлений опис.",
+  "price": 1399.00,
   "createdAt": "2026-10-16T10:00:00Z",
   "updatedAt": "2026-10-16T12:30:00Z",
   "specs": { "brand": "Fender", "model": "Stratocaster Player Plus", "color": "Sunburst", "condition": "New", "manufactureYear": 2022 },
@@ -341,7 +408,12 @@ Content-Type: application/json
 | `Category.Name` | обов'язкове, максимум 255 символів, унікальне |
 | `Product.Title` | обов'язкове, 3–255 символів, унікальне |
 | `Product.Description` | обов'язкове, 3–500 символів |
+| `Product.Price` | більше 0, не більше 1 000 000, не більше двох знаків після коми |
 | `Product.CategoryIds` | обов'язкове, не порожнє; усі id існують (і в `POST`, і в `PUT`) |
+| `User.Email` | обов'язкове, коректний email, до 255 символів, унікальне без урахування регістру |
+| `User.Password` | обов'язкове, 8–100 символів |
+| `User.DisplayName` | обов'язкове, 3–100 символів |
+| `Order.Items` | не порожній список; кожен товар — не більше одного разу; `quantity` 1–100; усі товари існують |
 | `ProductReview.AuthorName` | обов'язкове, 2–100 символів, унікальне в межах товару |
 | `ProductReview.Rating` | ціле від 1 до 5 |
 | `ProductReview.Comment` | обов'язкове, 3–1000 символів |
@@ -476,19 +548,23 @@ GET /products/22222222-2222-2222-2222-222222222222/images/44444444-4444-4444-444
 | Product | `ProductException(ProductId id, string message, Exception? inner = null)` | `ProductAlreadyExistsException`, `ProductNotFoundException`, `ProductCategoriesNotFoundException` (несе `IReadOnlyList<CategoryId> MissingCategoryIds`), `ProductUnhandledException` |
 | ProductImage | `ProductImageException(ProductImageId id, string message, Exception? inner = null)` | `ProductImageNotFoundException`, `ProductImageOwnerNotFoundException` (товар із маршруту не знайдено), `ProductImageInvalidFileException`, `ProductImageUnhandledException` |
 | ProductReview | `ProductReviewException(ProductReviewId id, string message, Exception? inner = null)` | `ProductReviewAlreadyExistsException`, `ProductReviewNotFoundException`, `ProductReviewOwnerNotFoundException` (товар із маршруту не знайдено), `ProductReviewUnhandledException` |
+| User | `UserException(UserId id, string message, Exception? inner = null)` | `UserAlreadyExistsException`, `UserNotFoundException`, `InvalidCredentialsException` (для майбутнього логіну), `UserUnhandledException` |
+| Order | `OrderException(OrderId id, string message, Exception? inner = null)` | `OrderNotFoundException`, `OrderUserNotFoundException`, `OrderProductsNotFoundException` (несе `IReadOnlyList<ProductId> MissingProductIds`), `OrderAlreadyCancelledException`, `OrderUnhandledException` |
 
-Коли сутності ще не існує (напр. помилка під час створення), базовий клас приймає `CategoryId.Empty()` / `ProductId.Empty()` / `ProductImageId.Empty()` / `ProductReviewId.Empty()` — саме для цього існують фабрики `Empty()`.
+Коли сутності ще не існує (напр. помилка під час створення), базовий клас приймає `CategoryId.Empty()` / `ProductId.Empty()` / `ProductImageId.Empty()` / `ProductReviewId.Empty()` / `UserId.Empty()` / `OrderId.Empty()` — саме для цього існують фабрики `Empty()`.
 
 **Мапінг у HTTP** відбувається в одному місці — фабрика `ToObjectResult(this <Entity>Exception error)` зі `switch` на всі класи-нащадки. Гілка `_ =>` кидає `NotImplementedException`, щоб новий клас помилки не «провалився» тихо в код за замовчуванням:
 
 | Помилка | HTTP |
 |---|---|
-| `CategoryAlreadyExistsException`, `ProductAlreadyExistsException`, `ProductReviewAlreadyExistsException` | 409 Conflict |
+| `CategoryAlreadyExistsException`, `ProductAlreadyExistsException`, `ProductReviewAlreadyExistsException`, `UserAlreadyExistsException`, `OrderAlreadyCancelledException` | 409 Conflict |
 | `CategoryNotFoundException`, `ProductNotFoundException`, `ProductCategoriesNotFoundException` | 404 Not Found |
 | `ProductImageNotFoundException`, `ProductImageOwnerNotFoundException` | 404 Not Found |
 | `ProductReviewNotFoundException`, `ProductReviewOwnerNotFoundException` | 404 Not Found |
+| `UserNotFoundException`, `OrderNotFoundException`, `OrderUserNotFoundException`, `OrderProductsNotFoundException` (поле `missingProductIds`) | 404 Not Found |
+| `InvalidCredentialsException` | 401 Unauthorized |
 | `ProductImageInvalidFileException` | 400 Bad Request (`ValidationProblemDetails`, поле `File`) |
-| `CategoryUnhandledException`, `ProductUnhandledException`, `ProductImageUnhandledException`, `ProductReviewUnhandledException` (деталі — лише в Development) | 500 Internal Server Error |
+| `CategoryUnhandledException`, `ProductUnhandledException`, `ProductImageUnhandledException`, `ProductReviewUnhandledException`, `UserUnhandledException`, `OrderUnhandledException` (деталі — лише в Development) | 500 Internal Server Error |
 | Помилка валідації DTO/команди/файлу | 400 Bad Request (`ValidationProblemDetails`) |
 
 `ProductImageNotFoundException`, `ProductImageOwnerNotFoundException` і випадок «`imageId` належить іншому товару» дають однаковий `404`, щоб контракт залишався єдиним; різниця — лише в `title` тіла `ProblemDetails`.
@@ -590,7 +666,7 @@ public interface ITransactionScope : IAsyncDisposable
 - Value converters для всіх strongly-typed ids (`HasConversion(x => x.Value, x => new ProductId(x))`) і `DateTimeUtcConverter`, що гарантує зберігання/читання `DateTime` як UTC.
 - `ProductSpecs` → `OwnsOne(...).ToJson(...)` у jsonb; у `ConfigurePersistenceServices` для цього вмикається `NpgsqlDataSourceBuilder.EnableDynamicJson()` — без нього jsonb-колонка не працює.
 - `ConfigurePersistenceServices` також задає `MigrationsAssembly`, `UseSnakeCaseNamingConvention()` і `ConfigureWarnings`, що ігнорує `ManyServiceProvidersCreatedWarning` і `PendingModelChangesWarning`.
-- Поведінка видалення: `ProductCategory → Product` cascade; `ProductCategory → Category` restrict; `ProductImage → Product` cascade; `ProductReview → Product` cascade.
+- Поведінка видалення: `ProductCategory → Product` cascade; `ProductCategory → Category` restrict; `ProductImage → Product` cascade; `ProductReview → Product` cascade; `Order → User` restrict; `OrderItem → Order` cascade; `OrderItem → Product` set null.
 - `IUnitOfWork` — реалізація поверх `IDbContextTransaction` (`BeginTransactionAsync` → `CommitAsync`/`RollbackAsync`), тип транзакції назовні не протікає.
 - `IFileStorage` — `LocalFileStorage`: корінь зі `Storage:RootPath`, лише відносні шляхи, `Directory.CreateDirectory` перед записом і перевірка, що фінальний абсолютний шлях лежить усередині кореня.
 - Міграції закомічені (створюються з `--output-dir Persistence/Migrations`) і застосовуються автоматично при старті застосунку — через `ApplicationDbContextInitialiser` і `Api/Modules/DbModule.cs` (`await app.InitialiseDatabaseAsync()`).
@@ -615,9 +691,9 @@ public interface ITransactionScope : IAsyncDisposable
 - `IntegrationTestWebFactory` успадковує `WebApplicationFactory<Program>`, піднімає PostgreSQL у Testcontainers, підключає `appsettings.Test.json`, повторює Npgsql/snake_case/migrations-налаштування та замінює `INotificationService` in-memory дублікатом.
 - `BaseIntegrationTest` дає готові `HttpClient` (без автоматичного redirect) і `ApplicationDbContext` для підготовки даних та перевірок.
 - Тестова автентифікація: `TestAuthHandler` з роллю `admin` і схемою `TestScheme`.
-- Дані — з фабрик у `Tests.Data` (`CategoriesTestData`, `ProductsTestData`, `ProductImagesTestData`, `ProductReviewsTestData`); тестові класи сідають їх у `InitializeAsync` і прибирають у `DisposeAsync`.
+- Дані — з фабрик у `Tests.Data` (`CategoriesTestData`, `ProductsTestData`, `ProductImagesTestData`, `ProductReviewsTestData`, `UsersTestData`, `OrdersTestData`); тестові класи сідають їх у `InitializeAsync` і прибирають у `DisposeAsync`.
 - `dotnet test` проходить на чистій машині лише з .NET SDK і Docker, без локальної БД.
-- Зараз у наборі **83 тестові випадки**: CRUD, фільтрація, зображення, відгуки, контракт помилок.
+- Зараз у наборі **115 тестових випадків**: CRUD, фільтрація, зображення, відгуки, покупці, замовлення, контракт помилок.
 
 ### Обов'язкові сценарії
 
@@ -661,6 +737,13 @@ public interface ITransactionScope : IAsyncDisposable
 
 `ProductReviewsControllerTests` (19 тестових випадків) перевіряють: створення (201, запис у БД, `Location`); той самий автор для іншого товару — 201; повторний відгук автора — 409; невідомий товар — 404; рейтинг 0 і 6 та порожні поля — 400; список відгуків від нових до старих; відгук за id; `reviewId` чужого товару — 404 для читання й видалення; оновлення (`updatedAt` заповнено, автор не змінився); оновлення невідомого відгуку — 404; невалідне оновлення — 400; видалення — 204; каскадне видалення відгуків разом із товаром; `reviewsCount` і `averageRating` у деталях товару, зокрема `null` без відгуків.
 
+### Ціна, покупці й замовлення
+
+- `ProductsControllerTests`: ціна зберігається при створенні й оновленні; ціна 0, від'ємна, більша за 1 000 000 або з трьома знаками після коми — 400.
+- `UsersControllerTests` (5): реєстрація (201, email у нижньому регістрі, у БД лише хеш, у відповіді немає пароля); дубль email без урахування регістру — 409; невалідні дані — 400; покупець за id — 200; невідомий — 404.
+- Тести Миколи для `User`: хешування пароля, `RegisterUserCommand`, збереження й унікальність email у БД.
+- `OrdersControllerTests` (16): створення (201, позиції, ціни й `totalPrice`); невідомий покупець або товар — 404 з переліком відсутніх id; порожній список, `quantity` 0 і 101, дубль товару — 400; замовлення за id; замовлення покупця від нових до старих; невідомі замовлення й покупець — 404; скасування — 200, повторне — 409; зміна ціни й видалення товару не змінюють уже оформлене замовлення.
+
 ---
 
 ## 12. Результати та критерії приймання
@@ -672,15 +755,15 @@ public interface ITransactionScope : IAsyncDisposable
 5. Усі обов'язкові ендпоінти (розділ 5) і тестові сценарії (розділ 11) працюють, `dotnet test` зелений.
 6. **Додатково:** `docker-compose.yml` (API + PostgreSQL) підіймає застосунок однією командою; за наявності часу — CI на `dotnet test`.
 
-### Стан виконання на 01.12.2026
+### Стан виконання на 04.12.2026
 
 | # | Критерій | Стан | Коментар |
 |---|---|---|---|
 | 1 | Інкрементна історія комітів | ✅ Виконано | Понад 40 атомарних комітів; історичні `264ec21 fix` і `dacae99 update технічне завдання` лишилися в минулому — історію не переписували |
 | 2 | `README.md` | ✅ Виконано | Мапінг ролей, запуск API (Docker + `dotnet run`), запуск тестів, структура, зафіксовані версії |
-| 3 | Закомічені міграції EF Core | ✅ Виконано | `InitialSchema` і `AddProductReviews` у `src/Infrastructure/Persistence/Migrations/` |
+| 3 | Закомічені міграції EF Core | ✅ Виконано | `InitialSchema`, `AddProductReviews`, `AddUsers`, `AddProductPrice`, `AddOrders` у `src/Infrastructure/Persistence/Migrations/` |
 | 4 | Без реальних секретів | ✅ Виконано | Лише локальні дефолти: `postgres` / `6767`, порт 5467 |
-| 5 | Ендпоінти й тестові сценарії | ✅ Виконано | 19 ендпоінтів; 83 тестові випадки, `dotnet test` зелений |
+| 5 | Ендпоінти й тестові сценарії | ✅ Виконано | 25 ендпоінтів; 115 тестових випадків, `dotnet test` зелений |
 | 6a | `docker-compose` API + PostgreSQL | ✅ Виконано | `docker compose up -d --build` → API на 5050, PostgreSQL на 5467 |
 | 6b | CI на `dotnet test` | ✅ Виконано | GitHub Actions: build, тести, `.trx`, перевірка pending model changes |
 
@@ -738,18 +821,26 @@ public interface ITransactionScope : IAsyncDisposable
 - [x] Ендпоінти `/products/{id}/reviews`; `reviewsCount` і `averageRating` у деталях товару.
 - [x] Тести відгуків. _(19 тестових випадків у `ProductReviewsControllerTests`; разом із перевіркою порожніх id — 83)_
 
+### Етап 6 — Покупці й замовлення (Микола, Олександр)
+
+- [x] Домен `User`, хешування пароля, `RegisterUserCommand`, міграція `AddUsers`. _(Микола)_
+- [x] Ціна товару (`Price`), міграція `AddProductPrice`. _(Олександр)_
+- [x] Ендпоінти `POST /users`, `GET /users/{id}`. _(Олександр)_
+- [x] Домен `Order` / `OrderItem` зі знімком назви й ціни, команди `CreateOrder` і `CancelOrder`, ендпоінти замовлень, міграція `AddOrders`. _(Олександр)_
+- [x] Тести: 7 для `User` (Микола), 4 для ціни, 5 для покупців і 16 для замовлень; разом 115.
+
 > Розподіл — пропозиція; його можна міняти між етапами. Незмінним лишається взаємний code review.
 
-### Поточний стан на 01.12.2026
+### Поточний стан на 04.12.2026
 
 **Виконано:**
 
-- **Domain.** 5 сутностей (`Product`, `Category`, `ProductCategory`, `ProductImage`, `ProductReview`), `ProductSpecs` (jsonb), strongly-typed ids, фабрики `New`, UTC-конвертери, `UpdateDetails` / `ReplaceCategories`.
-- **Infrastructure.** `ApplicationDbContext`, 5 EF-конфігурацій, snake_case, jsonb через `EnableDynamicJson()`, каскади (`Product → ProductCategory/ProductImage/ProductReview` — `CASCADE`, `Category → ProductCategory` — `RESTRICT`), унікальні індекси на `categories.name`, `products.title` і `product_reviews (product_id, author_name)`, check-обмеження рейтингу, міграції `InitialSchema` і `AddProductReviews`.
-- **Application.** Команди й handler'и для категорій, товарів, зображень і відгуків; FluentValidation + `ValidationBehaviour`; помилки як `Either<...>`; `IUnitOfWork` / `ITransactionScope` для транзакційного `PUT /products`; `IFileStorage`; `INotificationService`.
-- **Api.** 19 ендпоінтів (4 категорії, 6 товарів разом із фільтрацією, 4 зображення, 5 відгуків), DTO, `ValidationExceptionFilter`, мапінг помилок у `ProblemDetails`, Swagger UI лише в Development, CORS, strongly-typed налаштування з `ValidateOnStart()`.
+- **Domain.** 8 сутностей (`Product`, `Category`, `ProductCategory`, `ProductImage`, `ProductReview`, `User`, `Order`, `OrderItem`), `ProductSpecs` (jsonb), strongly-typed ids, фабрики `New`, UTC-конвертери, `UpdateDetails` / `ReplaceCategories`.
+- **Infrastructure.** `ApplicationDbContext`, 8 EF-конфігурацій, snake_case, jsonb через `EnableDynamicJson()`, каскади (`Product → ProductCategory/ProductImage/ProductReview` — `CASCADE`, `Category → ProductCategory` — `RESTRICT`), унікальні індекси на `categories.name`, `products.title` і `product_reviews (product_id, author_name)`, check-обмеження рейтингу й кількості, `Order → User` restrict, `OrderItem → Product` set null, міграції `InitialSchema`, `AddProductReviews`, `AddUsers`, `AddProductPrice`, `AddOrders`.
+- **Application.** Команди й handler'и для категорій, товарів, зображень, відгуків, покупців і замовлень; FluentValidation + `ValidationBehaviour`; помилки як `Either<...>`; `IUnitOfWork` / `ITransactionScope` для транзакційного `PUT /products`; `IFileStorage`; `INotificationService`.
+- **Api.** 25 ендпоінтів (4 категорії, 6 товарів разом із фільтрацією, 4 зображення, 5 відгуків, 2 покупців, 4 замовлень), DTO, `ValidationExceptionFilter`, мапінг помилок у `ProblemDetails`, Swagger UI лише в Development, CORS, strongly-typed налаштування з `ValidateOnStart()`.
 - **Зображення.** Перевірка типу за magic bytes (JPEG / PNG / WebP), ліміт 5 МБ, санітизація `OriginalName`, відносний `imageUrl`, `Cache-Control: immutable` та `ETag`, компенсація при помилці запису файлу, best-effort прибирання теки при видаленні товару.
-- **Тести.** 83 тестові випадки: 21 обов'язковий сценарій розд. 11, CRUD-розширення, 16 тестів фільтрації, зображення, 19 тестів відгуків і контракт помилок (зокрема 6 випадків порожнього id у маршруті). `IntegrationTestWebFactory` + PostgreSQL у Testcontainers, `appsettings.Test.json`, тестова автентифікація, тимчасова тека для файлів, in-memory `INotificationService`.
+- **Тести.** 115 тестових випадків: 21 обов'язковий сценарій розд. 11, CRUD-розширення, 16 тестів фільтрації, зображення, 19 тестів відгуків, 4 тести ціни, 12 тестів покупців, 16 тестів замовлень, контракт помилок (зокрема 6 випадків порожнього id у маршруті). `IntegrationTestWebFactory` + PostgreSQL у Testcontainers, `appsettings.Test.json`, тестова автентифікація, тимчасова тека для файлів, in-memory `INotificationService`.
 - **Інфраструктура.** `docker-compose.yml` з API + PostgreSQL, `Dockerfile`, healthcheck, volume для БД і сховища; README із запуском і тестами.
 
 **Залишилося:**
@@ -769,13 +860,13 @@ public interface ITransactionScope : IAsyncDisposable
 
 | Вимога | Як виконано |
 |---|---|
-| ≥ 4 persisted-сутності + 1 value object | 4 обов'язкові сутності + `ProductReview` + `ProductSpecs` (розділ 3) |
+| ≥ 4 persisted-сутності + 1 value object | 4 обов'язкові сутності + `ProductReview`, `User`, `Order`, `OrderItem` + `ProductSpecs` (розділ 3) |
 | Main: Id, Title (unique), Description, CreatedAt, UpdatedAt?, Attributes | `Product` (п. 4.2) |
 | Group: Id, Name (unique), CreatedAt | `Category` (п. 4.3) |
 | Link: складений PK, без сурогатного ключа | `ProductCategory` (п. 4.4) |
 | Attachment: Id, OriginalName, MainId | `ProductImage` (п. 4.5) |
 | Attributes: ≥ 3 nullable-властивості, jsonb | `ProductSpecs` (п. 4.6) |
-| ≥ 7 ендпоінтів | 7 обов'язкових + 12 розширень, разом 19 (розділ 5) |
+| ≥ 7 ендпоінтів | 7 обов'язкових + 18 розширень, разом 25 (розділ 5) |
 | Обов'язковий стек | MediatR, FluentValidation, LanguageExt, EF Core + Npgsql, Swagger UI (Swashbuckle), xUnit + Testcontainers (розділ 9) |
 | Структура шарів і правила залежностей | Розділ 9.1 |
 | Доменні правила (ids, фабрики, UTC, VO) | Розділ 4 |
@@ -791,7 +882,8 @@ public interface ITransactionScope : IAsyncDisposable
 
 ## 15. Перспектива (поза цим ТЗ)
 
-- Автентифікація з ролями Admin/Customer.
+- Автентифікація (логін, JWT) з ролями Admin/Customer; замовлення — від імені поточного користувача замість `userId` у тілі.
+- Оплата й статуси доставки замовлень.
 - Модуль барахолки (`Listing` від користувача).
 - Форум (`Topic` / `Post`).
 - Адмін-панель модерації.
@@ -800,6 +892,17 @@ public interface ITransactionScope : IAsyncDisposable
 ---
 
 ## 16. Історія змін
+
+### 3.7 — 04.12.2026
+
+Покупці й замовлення:
+
+- `User` (п. 4.9, Микола): реєстрація з хешуванням пароля; ендпоінти `POST /users`, `GET /users/{id}` (#20–#21).
+- `Product.Price` — обов'язкова ціна товару (п. 4.2, розд. 6), міграція `AddProductPrice`.
+- `Order` / `OrderItem` (пп. 4.10–4.11): позиція зберігає назву й ціну на момент покупки; ендпоінти #22–#25; міграція `AddOrders`.
+- Ієрархії помилок `UserException` і `OrderException`, правила валідації, поведінка видалення.
+- Автентифікацію й оплату свідомо відкладено (розд. 2, 15).
+- Зафіксовано 25 ендпоінтів і 115 тестових випадків.
 
 ### 3.6 — 01.12.2026
 
