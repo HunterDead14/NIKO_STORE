@@ -27,6 +27,10 @@ public sealed class ProductsConfiguration : IEntityTypeConfiguration<Product>
             .HasMaxLength(500)
             .IsRequired();
 
+        builder.Property(product => product.Price)
+            .HasPrecision(10, 2)
+            .IsRequired();
+
         builder.Property(product => product.CreatedAt)
             .HasConversion(new DateTimeUtcConverter())
             .HasDefaultValueSql("timezone('utc', now())");

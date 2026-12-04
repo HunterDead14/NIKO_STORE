@@ -14,6 +14,7 @@ public sealed record UpdateProductCommand(
     Guid ProductId,
     string Title,
     string Description,
+    decimal Price,
     IReadOnlyList<Guid> CategoryIds,
     ProductSpecs? Specs) : IRequest<Either<ProductException, Product>>;
 
@@ -76,7 +77,7 @@ public sealed class UpdateProductCommandHandler(
         IReadOnlyList<CategoryId> categoryIds,
         CancellationToken cancellationToken)
     {
-        product.UpdateDetails(request.Title, request.Description, request.Specs ?? ProductSpecs.Empty());
+        product.UpdateDetails(request.Title, request.Description, request.Price, request.Specs ?? ProductSpecs.Empty());
         product.ReplaceCategories(categoryIds);
 
         return await productRepository.UpdateAsync(product, cancellationToken);

@@ -51,6 +51,7 @@ public sealed class ProductsController(ISender sender, IProductQueries productQu
         var command = new CreateProductCommand(
             request.Title,
             request.Description,
+            request.Price,
             request.CategoryIds,
             request.Specs?.ToDomainModel());
 
@@ -77,6 +78,7 @@ public sealed class ProductsController(ISender sender, IProductQueries productQu
             request.Id,
             request.Title,
             request.Description,
+            request.Price,
             request.CategoryIds,
             request.Specs?.ToDomainModel());
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -45,6 +46,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
         var request = new CreateProductDto(
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
+            _thirdTestProduct.Price,
             [_firstTestCategory.Id.Value, _secondTestCategory.Id.Value],
             ProductSpecsDto.FromDomainModel(_thirdTestProduct.Specs));
 
@@ -59,6 +61,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
         var responseDto = await response.Content.ReadFromJsonAsync<ProductDetailsDto>(JsonOptions);
         responseDto.Should().NotBeNull();
         responseDto!.Title.Should().Be(request.Title);
+        responseDto.Price.Should().Be(request.Price);
         responseDto.Categories.Select(x => x.Id).Should()
             .BeEquivalentTo([_firstTestCategory.Id.Value, _secondTestCategory.Id.Value]);
         responseDto.Images.Should().BeEmpty();
@@ -70,6 +73,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
         dbProduct.Should().NotBeNull();
         dbProduct!.Title.Should().Be(request.Title);
         dbProduct.Description.Should().Be(request.Description);
+        dbProduct.Price.Should().Be(request.Price);
         dbProduct.Specs.Should().Be(_thirdTestProduct.Specs);
         dbProduct.UpdatedAt.Should().BeNull();
 
@@ -87,6 +91,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
         var request = new CreateProductDto(
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
+            _thirdTestProduct.Price,
             [_firstTestCategory.Id.Value, missingCategoryId.Value],
             null);
 
@@ -120,6 +125,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
         var request = new CreateProductDto(
             _firstTestProduct.Title,
             _thirdTestProduct.Description,
+            _thirdTestProduct.Price,
             [_firstTestCategory.Id.Value],
             null);
 
@@ -142,7 +148,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
     public async Task ShouldNotCreateProductBecauseDataIsInvalid()
     {
         // Arrange
-        var request = new CreateProductDto("ab", string.Empty, [], null);
+        var request = new CreateProductDto("ab", string.Empty, 0, [], null);
 
         // Act
         var response = await Client.PostAsJsonAsync(_productsRoute, request, JsonOptions);
@@ -153,12 +159,43 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
 
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(JsonOptions);
         problem.Should().NotBeNull();
-        problem!.Errors.Should().ContainKeys("Title", "Description", "CategoryIds");
+        problem!.Errors.Should().ContainKeys("Title", "Description", "Price", "CategoryIds");
 
         var dbProducts = await Context.Products.AsNoTracking().ToListAsync();
         dbProducts.Should().ContainSingle();
 
         NotificationService.SentProductIds.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-10")]
+    [InlineData("1000000.01")]
+    [InlineData("10.555")]
+    public async Task ShouldNotCreateProductBecausePriceIsInvalid(string price)
+    {
+        // Arrange
+        var request = new CreateProductDto(
+            _thirdTestProduct.Title,
+            _thirdTestProduct.Description,
+            decimal.Parse(price, CultureInfo.InvariantCulture),
+            [_firstTestCategory.Id.Value],
+            null);
+
+        // Act
+        var response = await Client.PostAsJsonAsync(_productsRoute, request, JsonOptions);
+
+        // Assert
+        response.IsSuccessStatusCode.Should().BeFalse();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(JsonOptions);
+        problem.Should().NotBeNull();
+        problem!.Errors.Should().ContainKey("Price");
+
+        var dbProduct = await Context.Products.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Title == request.Title);
+        dbProduct.Should().BeNull();
     }
 
     [Fact]
@@ -169,6 +206,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _firstTestProduct.Id.Value,
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
+            _thirdTestProduct.Price,
             [_secondTestCategory.Id.Value],
             ProductSpecsDto.FromDomainModel(_thirdTestProduct.Specs));
 
@@ -188,6 +226,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             .FirstAsync(x => x.Id == _firstTestProduct.Id);
         dbProduct.Title.Should().Be(request.Title);
         dbProduct.Description.Should().Be(request.Description);
+        dbProduct.Price.Should().Be(request.Price);
         dbProduct.Specs.Should().Be(_thirdTestProduct.Specs);
         dbProduct.UpdatedAt.Should().NotBeNull();
 
@@ -203,6 +242,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _firstTestProduct.Id.Value,
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
+            _thirdTestProduct.Price,
             [_secondTestCategory.Id.Value, CategoryId.New().Value],
             null);
 
@@ -234,6 +274,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _firstTestProduct.Id.Value,
             _secondTestProduct.Title,
             _firstTestProduct.Description,
+            _firstTestProduct.Price,
             [_firstTestCategory.Id.Value],
             null);
 
@@ -257,6 +298,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             ProductId.New().Value,
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
+            _thirdTestProduct.Price,
             [_firstTestCategory.Id.Value],
             null);
 

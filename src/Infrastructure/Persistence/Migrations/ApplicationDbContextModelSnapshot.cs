@@ -87,6 +87,11 @@ namespace Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("description");
 
+                    b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("price");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)

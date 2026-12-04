@@ -17,6 +17,11 @@ public sealed class UpdateProductCommandValidator : AbstractValidator<UpdateProd
             .NotEmpty()
             .Length(3, 500);
 
+        RuleFor(command => command.Price)
+            .GreaterThan(0)
+            .LessThanOrEqualTo(1_000_000)
+            .PrecisionScale(10, 2, true);
+
         RuleFor(command => command.CategoryIds)
             .NotEmpty();
 
