@@ -13,6 +13,7 @@ public static class ConfigureInfrastructureServices
         services.AddPersistenceServices(configuration);
 
         services.AddScoped<INotificationService, LoggingNotificationService>();
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
 
         var storageRootPath = configuration["Storage:RootPath"]
             ?? throw new InvalidOperationException("Storage root path 'Storage:RootPath' is not configured.");
