@@ -1,6 +1,7 @@
 using System.Reflection;
 using Domain.Categories;
 using Domain.Products;
+using Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Persistence;
@@ -17,6 +18,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<ProductCategory> ProductCategories { get; init; } = null!;
     public DbSet<ProductImage> ProductImages { get; init; } = null!;
     public DbSet<ProductReview> ProductReviews { get; init; } = null!;
+    public DbSet<User> Users { get; init; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
