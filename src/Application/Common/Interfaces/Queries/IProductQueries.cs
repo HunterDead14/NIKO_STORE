@@ -13,4 +13,6 @@ public interface IProductQueries
     Task<IReadOnlyList<Product>> FilterAsync(ProductFilter filter, CancellationToken ct);
 
     Task<bool> ExistsAsync(ProductId id, CancellationToken ct);
+
+    Task<IReadOnlyList<Product>> GetByIdsAsync(IReadOnlyCollection<ProductId> ids, CancellationToken ct);
 }

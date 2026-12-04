@@ -119,6 +119,12 @@ public class ProductRepository(ApplicationDbContext context) : IProductRepositor
             .AsNoTracking()
             .AnyAsync(product => product.Id == id, ct);
 
+    public async Task<IReadOnlyList<Product>> GetByIdsAsync(IReadOnlyCollection<ProductId> ids, CancellationToken ct)
+        => await context.Products
+            .AsNoTracking()
+            .Where(product => ids.Contains(product.Id))
+            .ToListAsync(ct);
+
     public async Task<Product> AddAsync(Product product, CancellationToken ct)
     {
         await context.Products.AddAsync(product, ct);

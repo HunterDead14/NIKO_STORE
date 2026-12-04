@@ -1,5 +1,6 @@
 using System.Reflection;
 using Domain.Categories;
+using Domain.Orders;
 using Domain.Products;
 using Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<ProductImage> ProductImages { get; init; } = null!;
     public DbSet<ProductReview> ProductReviews { get; init; } = null!;
     public DbSet<User> Users { get; init; } = null!;
+    public DbSet<Order> Orders { get; init; } = null!;
+    public DbSet<OrderItem> OrderItems { get; init; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
