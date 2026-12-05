@@ -22,6 +22,7 @@ public sealed record ProductListItemDto(
     string Title,
     string Description,
     decimal Price,
+    int StockQuantity,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     ProductSpecsDto Specs,
@@ -33,6 +34,7 @@ public sealed record ProductListItemDto(
             product.Title,
             product.Description,
             product.Price,
+            product.StockQuantity,
             product.CreatedAt,
             product.UpdatedAt,
             ProductSpecsDto.FromDomainModel(product.Specs),
@@ -44,6 +46,7 @@ public sealed record ProductDetailsDto(
     string Title,
     string Description,
     decimal Price,
+    int StockQuantity,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     ProductSpecsDto Specs,
@@ -58,6 +61,7 @@ public sealed record ProductDetailsDto(
             product.Title,
             product.Description,
             product.Price,
+            product.StockQuantity,
             product.CreatedAt,
             product.UpdatedAt,
             ProductSpecsDto.FromDomainModel(product.Specs),
@@ -77,6 +81,7 @@ public sealed record CreateProductDto(
     string Title,
     string Description,
     decimal Price,
+    int StockQuantity,
     IReadOnlyList<Guid> CategoryIds,
     ProductSpecsDto? Specs);
 
@@ -85,6 +90,7 @@ public sealed record UpdateProductDto(
     string Title,
     string Description,
     decimal Price,
+    int StockQuantity,
     IReadOnlyList<Guid> CategoryIds,
     ProductSpecsDto? Specs);
 

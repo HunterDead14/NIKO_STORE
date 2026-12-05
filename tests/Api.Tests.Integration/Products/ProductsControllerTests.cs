@@ -47,6 +47,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
             _thirdTestProduct.Price,
+            _thirdTestProduct.StockQuantity,
             [_firstTestCategory.Id.Value, _secondTestCategory.Id.Value],
             ProductSpecsDto.FromDomainModel(_thirdTestProduct.Specs));
 
@@ -74,6 +75,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
         dbProduct!.Title.Should().Be(request.Title);
         dbProduct.Description.Should().Be(request.Description);
         dbProduct.Price.Should().Be(request.Price);
+        dbProduct.StockQuantity.Should().Be(request.StockQuantity);
         dbProduct.Specs.Should().Be(_thirdTestProduct.Specs);
         dbProduct.UpdatedAt.Should().BeNull();
 
@@ -92,6 +94,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
             _thirdTestProduct.Price,
+            _thirdTestProduct.StockQuantity,
             [_firstTestCategory.Id.Value, missingCategoryId.Value],
             null);
 
@@ -126,6 +129,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _firstTestProduct.Title,
             _thirdTestProduct.Description,
             _thirdTestProduct.Price,
+            _thirdTestProduct.StockQuantity,
             [_firstTestCategory.Id.Value],
             null);
 
@@ -148,7 +152,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
     public async Task ShouldNotCreateProductBecauseDataIsInvalid()
     {
         // Arrange
-        var request = new CreateProductDto("ab", string.Empty, 0, [], null);
+        var request = new CreateProductDto("ab", string.Empty, 0, -1, [], null);
 
         // Act
         var response = await Client.PostAsJsonAsync(_productsRoute, request, JsonOptions);
@@ -159,7 +163,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
 
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(JsonOptions);
         problem.Should().NotBeNull();
-        problem!.Errors.Should().ContainKeys("Title", "Description", "Price", "CategoryIds");
+        problem!.Errors.Should().ContainKeys("Title", "Description", "Price", "StockQuantity", "CategoryIds");
 
         var dbProducts = await Context.Products.AsNoTracking().ToListAsync();
         dbProducts.Should().ContainSingle();
@@ -179,6 +183,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
             decimal.Parse(price, CultureInfo.InvariantCulture),
+            _thirdTestProduct.StockQuantity,
             [_firstTestCategory.Id.Value],
             null);
 
@@ -207,6 +212,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
             _thirdTestProduct.Price,
+            _thirdTestProduct.StockQuantity,
             [_secondTestCategory.Id.Value],
             ProductSpecsDto.FromDomainModel(_thirdTestProduct.Specs));
 
@@ -227,6 +233,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
         dbProduct.Title.Should().Be(request.Title);
         dbProduct.Description.Should().Be(request.Description);
         dbProduct.Price.Should().Be(request.Price);
+        dbProduct.StockQuantity.Should().Be(request.StockQuantity);
         dbProduct.Specs.Should().Be(_thirdTestProduct.Specs);
         dbProduct.UpdatedAt.Should().NotBeNull();
 
@@ -243,6 +250,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
             _thirdTestProduct.Price,
+            _thirdTestProduct.StockQuantity,
             [_secondTestCategory.Id.Value, CategoryId.New().Value],
             null);
 
@@ -275,6 +283,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _secondTestProduct.Title,
             _firstTestProduct.Description,
             _firstTestProduct.Price,
+            _firstTestProduct.StockQuantity,
             [_firstTestCategory.Id.Value],
             null);
 
@@ -299,6 +308,7 @@ public class ProductsControllerTests : BaseIntegrationTest, IAsyncLifetime
             _thirdTestProduct.Title,
             _thirdTestProduct.Description,
             _thirdTestProduct.Price,
+            _thirdTestProduct.StockQuantity,
             [_firstTestCategory.Id.Value],
             null);
 

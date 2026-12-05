@@ -9,7 +9,8 @@ public sealed class ProductsConfiguration : IEntityTypeConfiguration<Product>
 {
     public void Configure(EntityTypeBuilder<Product> builder)
     {
-        builder.ToTable("products");
+        builder.ToTable("products", table =>
+            table.HasCheckConstraint("ck_products_stock_quantity", "stock_quantity >= 0"));
 
         builder.HasKey(product => product.Id);
 
@@ -29,6 +30,9 @@ public sealed class ProductsConfiguration : IEntityTypeConfiguration<Product>
 
         builder.Property(product => product.Price)
             .HasPrecision(10, 2)
+            .IsRequired();
+
+        builder.Property(product => product.StockQuantity)
             .IsRequired();
 
         builder.Property(product => product.CreatedAt)

@@ -57,6 +57,7 @@ public sealed class ProductsController(ISender sender, IProductQueries productQu
             request.Title,
             request.Description,
             request.Price,
+            request.StockQuantity,
             request.CategoryIds,
             request.Specs?.ToDomainModel());
 
@@ -87,6 +88,7 @@ public sealed class ProductsController(ISender sender, IProductQueries productQu
             request.Title,
             request.Description,
             request.Price,
+            request.StockQuantity,
             request.CategoryIds,
             request.Specs?.ToDomainModel());
 

@@ -13,6 +13,7 @@ public sealed record CreateProductCommand(
     string Title,
     string Description,
     decimal Price,
+    int StockQuantity,
     IReadOnlyList<Guid> CategoryIds,
     ProductSpecs? Specs) : IRequest<Either<ProductException, Product>>;
 
@@ -43,6 +44,7 @@ public sealed class CreateProductCommandHandler(
             request.Title,
             request.Description,
             request.Price,
+            request.StockQuantity,
             request.Specs ?? ProductSpecs.Empty());
 
         product.ReplaceCategories(categoryIds);

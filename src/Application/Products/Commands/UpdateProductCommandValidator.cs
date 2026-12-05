@@ -22,6 +22,9 @@ public sealed class UpdateProductCommandValidator : AbstractValidator<UpdateProd
             .LessThanOrEqualTo(1_000_000)
             .PrecisionScale(10, 2, true);
 
+        RuleFor(command => command.StockQuantity)
+            .InclusiveBetween(0, 100_000);
+
         RuleFor(command => command.CategoryIds)
             .NotEmpty();
 

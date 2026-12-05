@@ -320,6 +320,7 @@ public class OrdersControllerTests : BaseIntegrationTest, IAsyncLifetime
             _firstTestProduct.Title,
             _firstTestProduct.Description,
             _firstTestProduct.Price + 500,
+            _firstTestProduct.StockQuantity,
             [_firstTestCategory.Id.Value],
             null);
 

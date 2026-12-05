@@ -8,6 +8,7 @@ public class Product
     public string Title { get; private set; }
     public string Description { get; private set; }
     public decimal Price { get; private set; }
+    public int StockQuantity { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
     public ProductSpecs Specs { get; private set; } = ProductSpecs.Empty();
@@ -16,23 +17,31 @@ public class Product
     public ICollection<ProductImage> Images { get; private set; } = [];
     public ICollection<ProductReview> Reviews { get; private set; } = [];
 
-    private Product(ProductId id, string title, string description, decimal price, DateTime createdAt)
+    private Product(ProductId id, string title, string description, decimal price, int stockQuantity, DateTime createdAt)
     {
         Id = id;
         Title = title;
         Description = description;
         Price = price;
+        StockQuantity = stockQuantity;
         CreatedAt = createdAt;
     }
 
-    public static Product New(ProductId id, string title, string description, decimal price, ProductSpecs specs)
-        => new(id, title, description, price, DateTime.UtcNow) { Specs = specs };
+    public static Product New(
+        ProductId id,
+        string title,
+        string description,
+        decimal price,
+        int stockQuantity,
+        ProductSpecs specs)
+        => new(id, title, description, price, stockQuantity, DateTime.UtcNow) { Specs = specs };
 
-    public void UpdateDetails(string title, string description, decimal price, ProductSpecs specs)
+    public void UpdateDetails(string title, string description, decimal price, int stockQuantity, ProductSpecs specs)
     {
         Title = title;
         Description = description;
         Price = price;
+        StockQuantity = stockQuantity;
         Specs = specs;
         UpdatedAt = DateTime.UtcNow;
     }
