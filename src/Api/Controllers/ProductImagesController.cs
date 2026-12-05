@@ -1,12 +1,14 @@
 using Api.Dtos;
+using Api.Modules.Auth;
 using Api.Modules.Errors;
 using Application.Common.Interfaces.Queries;
 using Application.Common.Interfaces.Services;
-using Application.ProductImages;
 using Application.ProductImages.Commands;
 using Application.ProductImages.Exceptions;
+using Application.ProductImages;
 using Domain.Products;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 
@@ -22,7 +24,10 @@ public sealed class ProductImagesController(
 {
     private const string ImmutableCacheControl = "public, max-age=31536000, immutable";
 
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(ProductImageDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -75,7 +80,10 @@ public sealed class ProductImagesController(
             None: () => NotFoundResultAsync(id, new ProductImageId(imageId), cancellationToken));
     }
 
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpDelete("{imageId:guid}")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid productId, Guid imageId, CancellationToken cancellationToken)

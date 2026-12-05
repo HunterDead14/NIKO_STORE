@@ -5,6 +5,7 @@ using Application.ProductReviews.Commands;
 using Application.ProductReviews.Exceptions;
 using Domain.Products;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -48,7 +49,9 @@ public sealed class ProductReviewsController(
             None: () => NotFoundResultAsync(id, new ProductReviewId(reviewId), cancellationToken));
     }
 
+    [Authorize]
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProductReviewDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -74,7 +77,9 @@ public sealed class ProductReviewsController(
             error => error.ToObjectResult());
     }
 
+    [Authorize]
     [HttpPut]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProductReviewDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -96,7 +101,9 @@ public sealed class ProductReviewsController(
             error => error.ToObjectResult());
     }
 
+    [Authorize]
     [HttpDelete("{reviewId:guid}")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid productId, Guid reviewId, CancellationToken cancellationToken)

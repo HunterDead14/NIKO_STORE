@@ -1,10 +1,12 @@
 using Api.Dtos;
+using Api.Modules.Auth;
 using Api.Modules.Errors;
 using Application.Categories.Commands;
 using Application.Categories.Exceptions;
 using Application.Common.Interfaces.Queries;
 using Domain.Categories;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -13,7 +15,10 @@ namespace Api.Controllers;
 [Route("categories")]
 public sealed class CategoriesController(ISender sender, ICategoryQueries categoryQueries) : ControllerBase
 {
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(CategoryDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -31,7 +36,10 @@ public sealed class CategoriesController(ISender sender, ICategoryQueries catego
             error => error.ToObjectResult());
     }
 
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPut]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(CategoryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

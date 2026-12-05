@@ -1,10 +1,12 @@
 using Api.Dtos;
+using Api.Modules.Auth;
 using Api.Modules.Errors;
 using Application.Common.Interfaces.Queries;
 using Application.Products.Commands;
 using Application.Products.Exceptions;
 using Domain.Products;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -39,7 +41,10 @@ public sealed class ProductsController(ISender sender, IProductQueries productQu
         return Ok(products.Select(ProductListItemDto.FromDomainModel).ToList());
     }
 
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProductDetailsDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -65,7 +70,10 @@ public sealed class ProductsController(ISender sender, IProductQueries productQu
             Left: error => error.ToObjectResult());
     }
 
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPut]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProductDetailsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -89,7 +97,10 @@ public sealed class ProductsController(ISender sender, IProductQueries productQu
             Left: error => error.ToObjectResult());
     }
 
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
