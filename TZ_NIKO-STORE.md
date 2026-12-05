@@ -1,6 +1,6 @@
 # Технічне завдання — N!KO Store REST API
 
-**Версія 3.7** · 04.12.2026 · Микола, Олександр
+**Версія 3.8** · 05.12.2026 · Микола, Олександр
 
 ---
 
@@ -33,10 +33,11 @@
 - Читання каталогу: список товарів із категоріями та деталі товару.
 - Відгуки на товари з рейтингом 1–5 і середнім рейтингом у деталях товару.
 - Ціна товару, покупці (`User`) і замовлення (`Order` / `OrderItem`) без оплати.
+- JWT-автентифікація покупця: `POST /auth/login`, `GET /users/me`, захист замовлень і профілю.
 
 **Поза межами першого етапу:**
 
-- Автентифікація та авторизація (логін, JWT), реальне застосування ролей Admin/Customer; покупець у замовленні передається як `userId` у тілі запиту.
+- Повноцінна авторизація Admin/Clerk і адмін-панель; Admin поки що має лише базову роль у моделі.
 - Оплата, доставка, складські залишки.
 - Модуль барахолки (оголошення від користувачів).
 - Форум (`Topic` / `Post`).
@@ -243,16 +244,19 @@
 | # | Метод і маршрут | Тип | Поведінка | Коди |
 |---|---|---|---|---|
 | 20 | `POST /users` | Розширення | Зареєструвати покупця (`RegisterUserCommand`): email нормалізується, пароль хешується | 201, 400, 409 (email зайнятий) |
-| 21 | `GET /users/{id}` | Розширення | Покупець за id, без пароля | 200, 404 |
+| 21 | `GET /users/{id}` | Розширення | Покупець за id, без пароля; тільки сам користувач або Admin | 200, 403, 404 |
+| 26 | `POST /auth/register` | Розширення | Те саме, що `POST /users`, для auth-клієнтів | 201, 400, 409 |
+| 27 | `POST /auth/login` | Розширення | Логін, повертає JWT | 200, 400, 401 |
+| 28 | `GET /users/me` | Розширення | Поточний користувач за JWT, без пароля | 200, 401, 404 |
 
 ### Замовлення
 
 | # | Метод і маршрут | Тип | Поведінка | Коди |
 |---|---|---|---|---|
-| 22 | `POST /orders` | Розширення | Оформити замовлення: `userId` і список `{productId, quantity}`; ціна й назва беруться з товару | 201, 400, 404 (покупця не знайдено або перелік відсутніх id товарів) |
-| 23 | `GET /orders/{id}` | Розширення | Замовлення з позиціями й `totalPrice` | 200, 404 |
-| 24 | `GET /users/{id}/orders` | Розширення | Замовлення покупця; сортування за `createdAt` desc | 200, 404 |
-| 25 | `POST /orders/{id}/cancel` | Розширення | Скасувати замовлення | 200, 404, 409 (уже скасоване) |
+| 22 | `POST /orders` | Розширення | Оформити замовлення: список `{productId, quantity}`; `userId` необов'язковий — для покупця береться з JWT, Admin може вказати явно | 201, 400, 401, 403, 404 (покупця не знайдено або перелік відсутніх id товарів) |
+| 23 | `GET /orders/{id}` | Розширення | Замовлення з позиціями й `totalPrice`; тільки своє або Admin | 200, 403, 404 |
+| 24 | `GET /users/{id}/orders` | Розширення | Замовлення покупця; тільки сам або Admin | 200, 403, 404 |
+| 25 | `POST /orders/{id}/cancel` | Розширення | Скасувати своє замовлення; тільки своє або Admin | 200, 403, 404, 409 (уже скасоване) |
 
 ### Формат DTO
 
@@ -273,9 +277,11 @@
 | `UpdateProductDto` | `id`, `title`, `description`, `price`, `categoryIds`, `specs?` |
 | `UserDto` | `id`, `email`, `displayName`, `role`, `createdAt` — без `passwordHash` |
 | `CreateUserDto` | `email`, `password`, `displayName` |
+| `LoginUserDto` | `email`, `password` |
+| `AuthTokenDto` | `token`, `expiresAt` |
 | `OrderDto` | `id`, `userId`, `status`, `totalPrice`, `createdAt`, `updatedAt`, `items` |
 | `OrderItemDto` | `id`, `productId?`, `productTitle`, `unitPrice`, `quantity`, `lineTotal` |
-| `CreateOrderDto` | `userId`, `items` (`CreateOrderItemDto`: `productId`, `quantity`) |
+| `CreateOrderDto` | `userId?` (для покупця ігнорується/береться з JWT), `items` (`CreateOrderItemDto`: `productId`, `quantity`) |
 | `ProductFilterDto` | `title?`, `description?`, `brand?`, `model?`, `color?`, `condition?`, `manufactureYearFrom?`, `manufactureYearTo?`, `createdAtFrom?`, `createdAtTo?` |
 
 `categories` у відповідях товару — це `CategoryDto` (id і назва), а не елементи link-таблиці.
@@ -690,10 +696,10 @@ public interface ITransactionScope : IAsyncDisposable
 
 - `IntegrationTestWebFactory` успадковує `WebApplicationFactory<Program>`, піднімає PostgreSQL у Testcontainers, підключає `appsettings.Test.json`, повторює Npgsql/snake_case/migrations-налаштування та замінює `INotificationService` in-memory дублікатом.
 - `BaseIntegrationTest` дає готові `HttpClient` (без автоматичного redirect) і `ApplicationDbContext` для підготовки даних та перевірок.
-- Тестова автентифікація: `TestAuthHandler` з роллю `admin` і схемою `TestScheme`.
+- Тестова автентифікація: `TestAuthHandler` з роллю `Admin` і схемою `TestScheme`; для клієнтських сценаріїв використовується реальний JWT.
 - Дані — з фабрик у `Tests.Data` (`CategoriesTestData`, `ProductsTestData`, `ProductImagesTestData`, `ProductReviewsTestData`, `UsersTestData`, `OrdersTestData`); тестові класи сідають їх у `InitializeAsync` і прибирають у `DisposeAsync`.
 - `dotnet test` проходить на чистій машині лише з .NET SDK і Docker, без локальної БД.
-- Зараз у наборі **115 тестових випадків**: CRUD, фільтрація, зображення, відгуки, покупці, замовлення, контракт помилок.
+- Зараз у наборі **119 тестових випадків**: CRUD, фільтрація, зображення, відгуки, покупці, JWT-авторизація, замовлення, контракт помилок.
 
 ### Обов'язкові сценарії
 
@@ -763,7 +769,7 @@ public interface ITransactionScope : IAsyncDisposable
 | 2 | `README.md` | ✅ Виконано | Мапінг ролей, запуск API (Docker + `dotnet run`), запуск тестів, структура, зафіксовані версії |
 | 3 | Закомічені міграції EF Core | ✅ Виконано | `InitialSchema`, `AddProductReviews`, `AddUsers`, `AddProductPrice`, `AddOrders` у `src/Infrastructure/Persistence/Migrations/` |
 | 4 | Без реальних секретів | ✅ Виконано | Лише локальні дефолти: `postgres` / `6767`, порт 5467 |
-| 5 | Ендпоінти й тестові сценарії | ✅ Виконано | 25 ендпоінтів; 115 тестових випадків, `dotnet test` зелений |
+| 5 | Ендпоінти й тестові сценарії | ✅ Виконано | 28 ендпоінтів; 119 тестових випадків, `dotnet test` зелений |
 | 6a | `docker-compose` API + PostgreSQL | ✅ Виконано | `docker compose up -d --build` → API на 5050, PostgreSQL на 5467 |
 | 6b | CI на `dotnet test` | ✅ Виконано | GitHub Actions: build, тести, `.trx`, перевірка pending model changes |
 
@@ -827,20 +833,21 @@ public interface ITransactionScope : IAsyncDisposable
 - [x] Ціна товару (`Price`), міграція `AddProductPrice`. _(Олександр)_
 - [x] Ендпоінти `POST /users`, `GET /users/{id}`. _(Олександр)_
 - [x] Домен `Order` / `OrderItem` зі знімком назви й ціни, команди `CreateOrder` і `CancelOrder`, ендпоінти замовлень, міграція `AddOrders`. _(Олександр)_
-- [x] Тести: 7 для `User` (Микола), 4 для ціни, 5 для покупців і 16 для замовлень; разом 115.
+- [x] JWT: `JwtSettings`, `JwtTokenGenerator`, `POST /auth/login`, `GET /users/me`, захист замовлень і профілю. _(Микола)_
+- [x] Тести: 7 для `User` (Микола), 4 для ціни, 5 для покупців, 16 для замовлень, 4 для auth/ownership; разом 119.
 
 > Розподіл — пропозиція; його можна міняти між етапами. Незмінним лишається взаємний code review.
 
-### Поточний стан на 04.12.2026
+### Поточний стан на 05.12.2026
 
 **Виконано:**
 
 - **Domain.** 8 сутностей (`Product`, `Category`, `ProductCategory`, `ProductImage`, `ProductReview`, `User`, `Order`, `OrderItem`), `ProductSpecs` (jsonb), strongly-typed ids, фабрики `New`, UTC-конвертери, `UpdateDetails` / `ReplaceCategories`.
 - **Infrastructure.** `ApplicationDbContext`, 8 EF-конфігурацій, snake_case, jsonb через `EnableDynamicJson()`, каскади (`Product → ProductCategory/ProductImage/ProductReview` — `CASCADE`, `Category → ProductCategory` — `RESTRICT`), унікальні індекси на `categories.name`, `products.title` і `product_reviews (product_id, author_name)`, check-обмеження рейтингу й кількості, `Order → User` restrict, `OrderItem → Product` set null, міграції `InitialSchema`, `AddProductReviews`, `AddUsers`, `AddProductPrice`, `AddOrders`.
 - **Application.** Команди й handler'и для категорій, товарів, зображень, відгуків, покупців і замовлень; FluentValidation + `ValidationBehaviour`; помилки як `Either<...>`; `IUnitOfWork` / `ITransactionScope` для транзакційного `PUT /products`; `IFileStorage`; `INotificationService`.
-- **Api.** 25 ендпоінтів (4 категорії, 6 товарів разом із фільтрацією, 4 зображення, 5 відгуків, 2 покупців, 4 замовлень), DTO, `ValidationExceptionFilter`, мапінг помилок у `ProblemDetails`, Swagger UI лише в Development, CORS, strongly-typed налаштування з `ValidateOnStart()`.
+- **Api.** 28 ендпоінтів (4 категорії, 6 товарів разом із фільтрацією, 4 зображення, 5 відгуків, 3 покупців, 2 auth, 4 замовлень), DTO, `ValidationExceptionFilter`, мапінг помилок у `ProblemDetails`, Swagger UI лише в Development, JWT Bearer, CORS, strongly-typed налаштування з `ValidateOnStart()`.
 - **Зображення.** Перевірка типу за magic bytes (JPEG / PNG / WebP), ліміт 5 МБ, санітизація `OriginalName`, відносний `imageUrl`, `Cache-Control: immutable` та `ETag`, компенсація при помилці запису файлу, best-effort прибирання теки при видаленні товару.
-- **Тести.** 115 тестових випадків: 21 обов'язковий сценарій розд. 11, CRUD-розширення, 16 тестів фільтрації, зображення, 19 тестів відгуків, 4 тести ціни, 12 тестів покупців, 16 тестів замовлень, контракт помилок (зокрема 6 випадків порожнього id у маршруті). `IntegrationTestWebFactory` + PostgreSQL у Testcontainers, `appsettings.Test.json`, тестова автентифікація, тимчасова тека для файлів, in-memory `INotificationService`.
+- **Тести.** 119 тестових випадків: 21 обов'язковий сценарій розд. 11, CRUD-розширення, 16 тестів фільтрації, зображення, 19 тестів відгуків, 4 тести ціни, 12 тестів покупців, 16 тестів замовлень, 4 тести auth/ownership, контракт помилок (зокрема 6 випадків порожнього id у маршруті). `IntegrationTestWebFactory` + PostgreSQL у Testcontainers, `appsettings.Test.json`, тестова автентифікація, тимчасова тека для файлів, in-memory `INotificationService`.
 - **Інфраструктура.** `docker-compose.yml` з API + PostgreSQL, `Dockerfile`, healthcheck, volume для БД і сховища; README із запуском і тестами.
 
 **Залишилося:**
@@ -882,7 +889,7 @@ public interface ITransactionScope : IAsyncDisposable
 
 ## 15. Перспектива (поза цим ТЗ)
 
-- Автентифікація (логін, JWT) з ролями Admin/Customer; замовлення — від імені поточного користувача замість `userId` у тілі.
+- Повноцінна Admin/Clerk-авторизація та адмін-панель; зараз Admin має лише базову роль.
 - Оплата й статуси доставки замовлень.
 - Модуль барахолки (`Listing` від користувача).
 - Форум (`Topic` / `Post`).
@@ -892,6 +899,17 @@ public interface ITransactionScope : IAsyncDisposable
 ---
 
 ## 16. Історія змін
+
+### 3.8 — 05.12.2026
+
+JWT-автентифікація покупця:
+
+- Додано `JwtSettings`, `JwtTokenGenerator`, `POST /auth/login`, `GET /users/me`.
+- `GET /users/{id}` і `GET /users/{id}/orders` доступні лише самому користувачу або Admin.
+- `POST /orders` бере `userId` з JWT; Admin може вказати явно.
+- `GET /orders/{id}` і `POST /orders/{id}/cancel` перевіряють власника.
+- Додано 4 тести auth/ownership; разом 119.
+- Зафіксовано 28 ендпоінтів. Clerk і складські залишки залишаються поза межами.
 
 ### 3.7 — 04.12.2026
 
