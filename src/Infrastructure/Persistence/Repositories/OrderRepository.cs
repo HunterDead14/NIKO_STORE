@@ -1,5 +1,6 @@
 using Application.Common.Interfaces.Queries;
 using Application.Common.Interfaces.Repositories;
+using Application.Orders.Filters;
 using Domain.Orders;
 using Domain.Users;
 using LanguageExt;
@@ -27,6 +28,28 @@ public class OrderRepository(ApplicationDbContext context) : IOrderRepository, I
             .Where(order => order.UserId == userId)
             .OrderByDescending(order => order.CreatedAt)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Order>> GetAllAsync(OrderFilter filter, CancellationToken ct)
+    {
+        var query = context.Orders
+            .AsNoTracking()
+            .Include(order => order.Items)
+            .AsQueryable();
+
+        if (filter.Status is { } status)
+        {
+            query = query.Where(order => order.Status == status);
+        }
+
+        if (filter.UserId is { } userId)
+        {
+            query = query.Where(order => order.UserId == userId);
+        }
+
+        return await query
+            .OrderByDescending(order => order.CreatedAt)
+            .ToListAsync(ct);
+    }
 
     public async Task<Order> AddAsync(Order order, CancellationToken ct)
     {

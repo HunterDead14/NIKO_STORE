@@ -4,7 +4,9 @@ using Api.Modules.Errors;
 using Application.Common.Interfaces.Queries;
 using Application.Orders.Commands;
 using Application.Orders.Exceptions;
+using Application.Orders.Filters;
 using Domain.Orders;
+using Domain.Users;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -46,6 +48,23 @@ public sealed class OrdersController(ISender sender, IOrderQueries orderQueries)
                 new { id = order.Id.Value },
                 OrderDto.FromDomainModel(order)),
             error => error.ToObjectResult());
+    }
+
+    [HttpGet]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(IReadOnlyList<OrderDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<OrderDto>>> GetAll(
+        [FromQuery] OrderStatus? status,
+        [FromQuery] Guid? userId,
+        CancellationToken cancellationToken)
+    {
+        var filter = new OrderFilter(status, userId is { } id ? new UserId(id) : null);
+        var orders = await orderQueries.GetAllAsync(filter, cancellationToken);
+
+        return Ok(orders.Select(OrderDto.FromDomainModel).ToList());
     }
 
     [HttpGet("{id:guid}")]
