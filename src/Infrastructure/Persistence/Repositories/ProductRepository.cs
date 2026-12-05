@@ -140,6 +140,24 @@ public class ProductRepository(ApplicationDbContext context) : IProductRepositor
         return product;
     }
 
+    public async Task<bool> TryReserveStockAsync(ProductId id, int quantity, CancellationToken ct)
+        => await context.Products
+            .Where(product => product.Id == id && product.StockQuantity >= quantity)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    product => product.StockQuantity,
+                    product => product.StockQuantity - quantity),
+                ct) == 1;
+
+    public Task ReleaseStockAsync(ProductId id, int quantity, CancellationToken ct)
+        => context.Products
+            .Where(product => product.Id == id)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    product => product.StockQuantity,
+                    product => product.StockQuantity + quantity),
+                ct);
+
     public async Task<Product> DeleteAsync(Product product, CancellationToken ct)
     {
         context.Products.Remove(product);

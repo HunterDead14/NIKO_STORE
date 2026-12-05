@@ -11,4 +11,7 @@ public interface IProductRepository
     Task<Product> AddAsync(Product product, CancellationToken ct);
     Task<Product> UpdateAsync(Product product, CancellationToken ct);
     Task<Product> DeleteAsync(Product product, CancellationToken ct);
+
+    Task<bool> TryReserveStockAsync(ProductId id, int quantity, CancellationToken ct);
+    Task ReleaseStockAsync(ProductId id, int quantity, CancellationToken ct);
 }

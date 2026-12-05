@@ -21,6 +21,10 @@ public static class OrderErrorFactory
                 StatusCodes.Status404NotFound,
                 "https://tools.ietf.org/html/rfc9110#section-15.5.5",
                 "One or more products were not found"),
+            OrderInsufficientStockException => (
+                StatusCodes.Status409Conflict,
+                "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                "Not enough stock for one or more products"),
             OrderAlreadyCancelledException => (
                 StatusCodes.Status409Conflict,
                 "https://tools.ietf.org/html/rfc9110#section-15.5.10",
@@ -43,6 +47,13 @@ public static class OrderErrorFactory
         if (error is OrderProductsNotFoundException productsNotFound)
         {
             problemDetails.Extensions["missingProductIds"] = productsNotFound.MissingProductIds
+                .Select(id => id.Value)
+                .ToList();
+        }
+
+        if (error is OrderInsufficientStockException insufficientStock)
+        {
+            problemDetails.Extensions["insufficientStockProductIds"] = insufficientStock.ProductIds
                 .Select(id => id.Value)
                 .ToList();
         }

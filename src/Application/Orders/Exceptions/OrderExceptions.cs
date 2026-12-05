@@ -25,6 +25,12 @@ public class OrderProductsNotFoundException(IReadOnlyList<ProductId> missingProd
     public IReadOnlyList<ProductId> MissingProductIds { get; } = missingProductIds;
 }
 
+public class OrderInsufficientStockException(IReadOnlyList<ProductId> productIds)
+    : OrderException(OrderId.Empty(), $"Not enough stock for products: {string.Join(", ", productIds)}")
+{
+    public IReadOnlyList<ProductId> ProductIds { get; } = productIds;
+}
+
 public class OrderAlreadyCancelledException(OrderId orderId)
     : OrderException(orderId, $"Order is already cancelled: {orderId}");
 
