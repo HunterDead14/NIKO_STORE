@@ -53,9 +53,9 @@ public sealed record CreateOrderItemDto(
 }
 
 public sealed record CreateOrderDto(
-    Guid UserId,
+    Guid? UserId,
     IReadOnlyList<CreateOrderItemDto> Items)
 {
-    public CreateOrderCommand ToCommand()
-        => new(UserId, Items.Select(item => item?.ToDomainModel()).ToList()!);
+    public CreateOrderCommand ToCommand(Guid userId)
+        => new(userId, Items.Select(item => item?.ToDomainModel()).ToList()!);
 }

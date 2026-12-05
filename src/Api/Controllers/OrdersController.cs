@@ -1,15 +1,18 @@
 using Api.Dtos;
+using Api.Modules.Auth;
 using Api.Modules.Errors;
 using Application.Common.Interfaces.Queries;
 using Application.Orders.Commands;
 using Application.Orders.Exceptions;
 using Domain.Orders;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("orders")]
 public sealed class OrdersController(ISender sender, IOrderQueries orderQueries) : ControllerBase
 {
@@ -21,7 +24,21 @@ public sealed class OrdersController(ISender sender, IOrderQueries orderQueries)
         [FromBody] CreateOrderDto request,
         CancellationToken cancellationToken)
     {
-        var result = await sender.Send(request.ToCommand(), cancellationToken);
+        if (User.GetUserId() is not { } currentUserId)
+        {
+            return Unauthorized();
+        }
+
+        var requestedUserId = request.UserId is null || request.UserId == Guid.Empty
+            ? currentUserId
+            : request.UserId.Value;
+
+        if (!User.IsAdmin() && requestedUserId != currentUserId)
+        {
+            return Forbid();
+        }
+
+        var result = await sender.Send(request.ToCommand(requestedUserId), cancellationToken);
 
         return result.Match<ActionResult<OrderDto>>(
             order => CreatedAtAction(
@@ -36,10 +53,17 @@ public sealed class OrdersController(ISender sender, IOrderQueries orderQueries)
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<OrderDto>> GetById(Guid id, CancellationToken cancellationToken)
     {
+        if (User.GetUserId() is not { } currentUserId)
+        {
+            return Unauthorized();
+        }
+
         var order = await orderQueries.GetByIdAsync(new OrderId(id), cancellationToken);
 
         return order.Match<ActionResult<OrderDto>>(
-            value => Ok(OrderDto.FromDomainModel(value)),
+            value => User.IsAdmin() || value.UserId.Value == currentUserId
+                ? Ok(OrderDto.FromDomainModel(value))
+                : Forbid(),
             () => new OrderNotFoundException(new OrderId(id)).ToObjectResult());
     }
 
@@ -49,6 +73,23 @@ public sealed class OrdersController(ISender sender, IOrderQueries orderQueries)
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<OrderDto>> Cancel(Guid id, CancellationToken cancellationToken)
     {
+        if (User.GetUserId() is not { } currentUserId)
+        {
+            return Unauthorized();
+        }
+
+        var existing = await orderQueries.GetByIdAsync(new OrderId(id), cancellationToken);
+        if (existing.IsNone)
+        {
+            return new OrderNotFoundException(new OrderId(id)).ToObjectResult();
+        }
+
+        if (!User.IsAdmin() &&
+            existing.Match(value => value.UserId.Value, () => Guid.Empty) != currentUserId)
+        {
+            return Forbid();
+        }
+
         var result = await sender.Send(new CancelOrderCommand(id), cancellationToken);
 
         return result.Match<ActionResult<OrderDto>>(
