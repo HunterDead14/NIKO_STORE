@@ -22,3 +22,15 @@ public sealed record CreateUserDto(
     string Email,
     string Password,
     string DisplayName);
+
+public sealed record LoginUserDto(
+    string Email,
+    string Password);
+
+public sealed record AuthTokenDto(
+    string Token,
+    DateTime ExpiresAt)
+{
+    public static AuthTokenDto FromDomainModel(Application.Users.AuthToken token)
+        => new(token.Token, token.ExpiresAt);
+}

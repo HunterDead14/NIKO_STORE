@@ -11,6 +11,7 @@ namespace Tests.Common;
 
 public abstract class BaseIntegrationTest : IClassFixture<IntegrationTestWebFactory>
 {
+    protected readonly IntegrationTestWebFactory Factory;
     protected readonly ApplicationDbContext Context;
     protected readonly HttpClient Client;
     protected readonly InMemoryNotificationService NotificationService;
@@ -23,6 +24,7 @@ public abstract class BaseIntegrationTest : IClassFixture<IntegrationTestWebFact
 
     protected BaseIntegrationTest(IntegrationTestWebFactory factory)
     {
+        Factory = factory;
         var scope = factory.Services.CreateScope();
         Context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
