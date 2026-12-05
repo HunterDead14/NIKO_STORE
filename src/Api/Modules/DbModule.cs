@@ -11,5 +11,12 @@ public static class DbModule
         var initialiser = scope.ServiceProvider.GetRequiredService<ApplicationDbContextInitialiser>();
 
         await initialiser.InitialiseAsync();
+
+        if (app.Environment.IsDevelopment())
+        {
+            var adminSeeder = scope.ServiceProvider.GetRequiredService<AdminSeeder>();
+
+            await adminSeeder.SeedAsync(CancellationToken.None);
+        }
     }
 }

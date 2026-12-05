@@ -34,6 +34,8 @@ public static class ConfigurePersistenceServices
                     .Ignore(RelationalEventId.PendingModelChangesWarning)));
 
         services.AddScoped<ApplicationDbContextInitialiser>();
+        services.AddSingleton(provider => AdminSeedSettings.FromConfiguration(provider.GetRequiredService<IConfiguration>()));
+        services.AddScoped<AdminSeeder>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         AddRepositories(services);
